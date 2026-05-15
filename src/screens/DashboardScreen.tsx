@@ -1,6 +1,8 @@
 import {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
-import React from 'react';
+import React, {useEffect, useRef} from 'react';
 import {ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {DEMO_MODE} from '../config';
+import {trustApi} from '../services/api';
 import {MainTabParamList} from '../navigation/types';
 import {useMerchantStore} from '../state/merchant';
 
@@ -28,6 +30,25 @@ function trustScoreLabel(score: number): string {
 
 export default function DashboardScreen({navigation}: Props): React.JSX.Element {
   const merchant = useMerchantStore(s => s.merchant);
+  const setMerchant = useMerchantStore(s => s.setMerchant);
+  const hasFetched = useRef(false);
+
+  useEffect(() => {
+    if (DEMO_MODE || !merchant || hasFetched.current) {return;}
+    hasFetched.current = true;
+
+    trustApi.score(merchant.id).then(data => {
+      const loanLimitKobo = Math.round(data.loan_eligibility_naira * 100);
+      setMerchant({
+        ...merchant,
+        trustScore: data.total_score,
+        loanEligible: loanLimitKobo > 0,
+        loanLimitKobo,
+      });
+    }).catch(() => {
+      // keep stale login-time data on error
+    });
+  }, [merchant, setMerchant]);
 
   if (!merchant) {return <View />;}
 
@@ -76,6 +97,9 @@ export default function DashboardScreen({navigation}: Props): React.JSX.Element 
             ]}
           />
         </View>
+        {merchant.trustScore > 0 && (
+          <Text style={styles.scoreRank}>Rank: {rankLabel(merchant.trustScore)}</Text>
+        )}
       </View>
 
       {/* Loan eligibility */}
@@ -85,7 +109,9 @@ export default function DashboardScreen({navigation}: Props): React.JSX.Element 
           <>
             <Text style={styles.loanAmount}>₦{koboToNaira(merchant.loanLimitKobo)}</Text>
             <Text style={styles.loanSub}>Available — score qualifies</Text>
-            <TouchableOpacity style={styles.loanBtn}>
+            <TouchableOpacity
+              style={styles.loanBtn}
+              onPress={() => navigation.navigate('Dashboard')}>
               <Text style={styles.loanBtnText}>Apply for Loan</Text>
             </TouchableOpacity>
           </>
@@ -98,6 +124,14 @@ export default function DashboardScreen({navigation}: Props): React.JSX.Element 
       </View>
     </ScrollView>
   );
+}
+
+function rankLabel(score: number): string {
+  if (score >= 950) {return 'Platinum';}
+  if (score >= 850) {return 'Gold';}
+  if (score >= 700) {return 'Silver';}
+  if (score >= 500) {return 'Bronze';}
+  return 'Unranked';
 }
 
 const styles = StyleSheet.create({
@@ -146,8 +180,9 @@ const styles = StyleSheet.create({
   scoreLabel: {fontSize: 13, fontWeight: '600'},
   scoreValue: {fontSize: 32, fontWeight: '800', marginBottom: 12},
   scoreMax: {fontSize: 16, color: '#BBB', fontWeight: '400'},
-  scoreBar: {height: 6, backgroundColor: '#F0F0F0', borderRadius: 3},
+  scoreBar: {height: 6, backgroundColor: '#F0F0F0', borderRadius: 3, marginBottom: 8},
   scoreBarFill: {height: 6, borderRadius: 3},
+  scoreRank: {fontSize: 11, color: '#999', marginTop: 2},
   loanCard: {
     backgroundColor: '#fff',
     borderRadius: 16,

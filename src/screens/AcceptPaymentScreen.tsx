@@ -30,6 +30,7 @@ export default function AcceptPaymentScreen(): React.JSX.Element {
   const [paidAmountKobo, setPaidAmountKobo] = useState(0);
 
   const addSale = useMerchantStore(s => s.addSaleKobo);
+  const merchantPhone = useMerchantStore(s => s.merchant?.phone ?? '');
   const receiptTimer = useRef<ReturnType<typeof setTimeout>>();
 
   // Auto-return to IDLE 8 seconds after reaching RECEIPT
@@ -56,7 +57,7 @@ export default function AcceptPaymentScreen(): React.JSX.Element {
   function handleCharge() {
     if (amountNaira <= 0) {return;}
     const amountKobo = Math.round(amountNaira * 100);
-    startSoftPosPayment(amountKobo, handleProgress);
+    startSoftPosPayment(amountKobo, handleProgress, merchantPhone);
   }
 
   function handleRetry() {

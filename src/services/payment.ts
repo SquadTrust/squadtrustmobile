@@ -60,7 +60,7 @@ async function pollStatus(
         onProgress({state: 'SUCCESS', txRef, amountKobo});
         return {success: true, txRef, amountKobo};
       }
-      if (res.status === 'failed' || res.status === 'expired') {
+      if (res.status === 'failed') {
         onProgress({state: 'FAILED', txRef, error: `Payment ${res.status}`});
         return {success: false, txRef, error: `Payment ${res.status}`};
       }
@@ -96,11 +96,12 @@ async function mockPayment(
 async function fallbackPayment(
   amountKobo: number,
   onProgress: (e: ProgressEvent) => void,
+  merchantPhone: string,
 ): Promise<PaymentResult> {
   const txRef = `spos_${randomHex()}`;
 
   try {
-    const {checkout_url} = await softposApi.initiate(amountKobo, txRef);
+    const {checkout_url} = await softposApi.initiate(amountKobo, txRef, merchantPhone);
     onProgress({state: 'TAP_PROMPT', txRef, checkoutUrl: checkout_url});
 
     // Write payment URL to NFC in background — errors silently if no NFC
@@ -119,16 +120,22 @@ async function fallbackPayment(
 export async function startSoftPosPayment(
   amountKobo: number,
   onProgress: (e: ProgressEvent) => void,
+  merchantPhone: string = '',
 ): Promise<PaymentResult> {
   if (DEMO_MODE) {
     return mockPayment(amountKobo, onProgress);
   }
 
+  if (!merchantPhone) {
+    onProgress({state: 'FAILED', error: 'Merchant phone required for real payments'});
+    return {success: false, error: 'No merchant phone'};
+  }
+
   if (SOFTPOS_MODE === 'sdk') {
-    // Squad SDK path — wired in Day 4 if SDK becomes available
+    // Squad SDK path — placeholder until SDK is available
     onProgress({state: 'FAILED', error: 'SDK not available — set SOFTPOS_MODE=fallback'});
     return {success: false, error: 'SDK not available'};
   }
 
-  return fallbackPayment(amountKobo, onProgress);
+  return fallbackPayment(amountKobo, onProgress, merchantPhone);
 }

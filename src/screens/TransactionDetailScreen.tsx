@@ -1,65 +1,90 @@
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
-import React from 'react';
-import {ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import React, {useEffect, useState} from 'react';
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import {DEMO_MODE} from '../config';
+import {EscrowTransaction, escrowApi} from '../services/api';
 import {RootStackParamList} from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TransactionDetail'>;
 
-// Mock detail — replaced by real API call in Day 2
-const MOCK_DETAILS: Record<string, object> = {
-  '1': {
-    ref: 'escrow_aisha_001',
-    amount: 25000,
-    status: 'funded',
-    buyerEmail: 'buyer1@example.com',
-    createdAt: new Date(Date.now() - 3600000).toLocaleString(),
-    aiVerdict: 'Awaiting delivery confirmation',
-    aiConfidence: 0.87,
-    logisticsStatus: 'Out for delivery',
-    buyerMessage: 'Can you deliver by 5pm?',
-  },
-  '4': {
-    ref: 'escrow_aisha_004',
-    amount: 50000,
-    status: 'disputed',
-    buyerEmail: 'buyer4@example.com',
-    createdAt: new Date(Date.now() - 86400000).toLocaleString(),
-    aiVerdict: 'Dispute — item not as described',
-    aiConfidence: 0.22,
-    logisticsStatus: 'Delivered',
-    buyerMessage: 'This is not what I ordered',
-  },
+const MOCK_DETAIL = {
+  transaction_ref: 'escrow_aisha_001',
+  amount_kobo: 2500000,
+  status: 'funded' as const,
+  product_description: 'Fashion item #1',
+  delivery_method: 'dispatch',
+  virtual_account_number: null,
+  created_at: new Date(Date.now() - 3600000).toISOString(),
+  released_at: null,
+  ai_verdict: 'Awaiting delivery confirmation',
+  ai_confidence: 0.87,
+  logistics_status: 'Out for delivery',
+  buyer_message: 'Can you deliver by 5pm?',
 };
 
 const STATUS_COLOR: Record<string, string> = {
   pending: '#E8A317',
   funded: '#3182CE',
+  ai_verifying: '#805AD5',
   released: '#0B6E4F',
+  refunded: '#E53E3E',
   disputed: '#E53E3E',
+  expired: '#999',
+  needs_review: '#DD6B20',
 };
 
 export default function TransactionDetailScreen({route}: Props): React.JSX.Element {
-  const {transactionId} = route.params;
-  const detail = (MOCK_DETAILS[transactionId] ?? {
-    ref: `txn_${transactionId}`,
-    amount: 0,
-    status: 'pending',
-    buyerEmail: 'unknown',
-    createdAt: new Date().toLocaleString(),
-    aiVerdict: 'No AI data yet',
-    aiConfidence: null,
-    logisticsStatus: 'Unknown',
-    buyerMessage: '',
-  }) as any;
+  const {transactionId} = route.params; // transactionId is actually transaction_ref
+  const [detail, setDetail] = useState<any>(DEMO_MODE ? MOCK_DETAIL : null);
+  const [loading, setLoading] = useState(!DEMO_MODE);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (DEMO_MODE) {return;}
+    escrowApi
+      .detail(transactionId)
+      .then(data => {
+        setDetail(data);
+        setError(null);
+      })
+      .catch(err => {
+        setError(err.message ?? 'Failed to load transaction');
+      })
+      .finally(() => setLoading(false));
+  }, [transactionId]);
+
+  if (loading) {
+    return (
+      <View style={[styles.container, styles.centered]}>
+        <ActivityIndicator size="large" color="#0B6E4F" />
+      </View>
+    );
+  }
+
+  if (!detail) {
+    return (
+      <View style={[styles.container, styles.centered]}>
+        <Text style={styles.errorText}>{error ?? 'Transaction not found'}</Text>
+      </View>
+    );
+  }
 
   const statusColor = STATUS_COLOR[detail.status] ?? '#999';
+  const amountNaira = (detail.amount_kobo ?? detail.amount_naira * 100) / 100;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Amount header */}
       <View style={[styles.amountCard, {borderTopColor: statusColor}]}>
         <Text style={styles.amountLabel}>Escrow Amount</Text>
-        <Text style={styles.amount}>₦{detail.amount.toLocaleString('en-NG')}</Text>
+        <Text style={styles.amount}>₦{amountNaira.toLocaleString('en-NG')}</Text>
         <Text style={[styles.statusBadge, {color: statusColor}]}>
           {detail.status.toUpperCase()}
         </Text>
@@ -68,32 +93,40 @@ export default function TransactionDetailScreen({route}: Props): React.JSX.Eleme
       {/* Transaction info */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Transaction Info</Text>
-        <Row label="Reference" value={detail.ref} />
-        <Row label="Buyer" value={detail.buyerEmail} />
-        <Row label="Created" value={detail.createdAt} />
-        <Row label="Logistics" value={detail.logisticsStatus} />
+        <Row label="Reference" value={detail.transaction_ref ?? transactionId} />
+        <Row label="Product" value={detail.product_description ?? '—'} />
+        <Row
+          label="Created"
+          value={detail.created_at ? new Date(detail.created_at).toLocaleString() : '—'}
+        />
+        <Row label="Delivery" value={detail.delivery_method ?? '—'} />
+        {detail.logistics_status ? (
+          <Row label="Logistics" value={detail.logistics_status} />
+        ) : null}
       </View>
 
       {/* AI verdict */}
       <View style={styles.aiCard}>
         <Text style={styles.aiTitle}>AI Delivery Verifier</Text>
-        <Text style={styles.aiVerdict}>{detail.aiVerdict}</Text>
-        {detail.aiConfidence !== null && (
+        <Text style={styles.aiVerdict}>
+          {detail.ai_verdict ?? 'No AI verification yet'}
+        </Text>
+        {detail.ai_confidence != null && (
           <View style={styles.confidenceRow}>
             <Text style={styles.confidenceLabel}>Confidence</Text>
             <Text
               style={[
                 styles.confidenceValue,
-                {color: detail.aiConfidence > 0.75 ? '#0B6E4F' : '#E53E3E'},
+                {color: detail.ai_confidence > 0.75 ? '#0B6E4F' : '#E53E3E'},
               ]}>
-              {Math.round(detail.aiConfidence * 100)}%
+              {Math.round(detail.ai_confidence * 100)}%
             </Text>
           </View>
         )}
-        {detail.buyerMessage ? (
+        {detail.buyer_message ? (
           <View style={styles.chatBubble}>
             <Text style={styles.chatLabel}>Buyer said:</Text>
-            <Text style={styles.chatText}>"{detail.buyerMessage}"</Text>
+            <Text style={styles.chatText}>"{detail.buyer_message}"</Text>
           </View>
         ) : null}
       </View>
@@ -119,7 +152,9 @@ function Row({label, value}: {label: string; value: string}) {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: '#F8F9FA'},
+  centered: {justifyContent: 'center', alignItems: 'center'},
   content: {padding: 16, paddingBottom: 40},
+  errorText: {color: '#E53E3E', fontSize: 15, textAlign: 'center', paddingHorizontal: 20},
   amountCard: {
     backgroundColor: '#fff',
     borderRadius: 16,

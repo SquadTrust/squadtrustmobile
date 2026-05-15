@@ -1,14 +1,22 @@
 import {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
 import {useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import React from 'react';
-import {FlatList, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import {EscrowTransaction} from '../services/api';
+import React, {useCallback, useEffect, useState} from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import {DEMO_MODE} from '../config';
+import {EscrowTransaction, escrowApi} from '../services/api';
+import {useMerchantStore} from '../state/merchant';
 import {RootStackParamList, MainTabParamList} from '../navigation/types';
 
 type Props = BottomTabScreenProps<MainTabParamList, 'EscrowSales'>;
 
-// Demo data — replaced by real API call in Day 2
 const MOCK_TRANSACTIONS: EscrowTransaction[] = [
   {
     id: '1',
@@ -47,11 +55,17 @@ const MOCK_TRANSACTIONS: EscrowTransaction[] = [
   },
 ];
 
+const EMPTY_TRANSACTIONS: EscrowTransaction[] = [];
+
 const STATUS_COLOR: Record<string, string> = {
   pending: '#E8A317',
   funded: '#3182CE',
+  ai_verifying: '#805AD5',
   released: '#0B6E4F',
+  refunded: '#E53E3E',
   disputed: '#E53E3E',
+  expired: '#999',
+  needs_review: '#DD6B20',
 };
 
 function koboToNaira(kobo: number): string {
@@ -69,13 +83,42 @@ function timeAgo(iso: string): string {
 
 export default function EscrowSalesScreen(_props: Props): React.JSX.Element {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const merchantId = useMerchantStore(s => s.merchant?.id ?? '');
+  const [transactions, setTransactions] = useState<EscrowTransaction[]>(
+    DEMO_MODE ? MOCK_TRANSACTIONS : EMPTY_TRANSACTIONS,
+  );
+  const [loading, setLoading] = useState(!DEMO_MODE);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchTransactions = useCallback(async () => {
+    if (DEMO_MODE || !merchantId) {return;}
+    try {
+      const resp = await escrowApi.list(merchantId);
+      const items = resp.items.map(row => ({
+        ...row,
+        status: row.status as EscrowTransaction['status'],
+      }));
+      setTransactions(items);
+      setError(null);
+    } catch (err: any) {
+      setError(err.message ?? 'Failed to load transactions');
+    } finally {
+      setLoading(false);
+    }
+  }, [merchantId]);
+
+  useEffect(() => {
+    fetchTransactions();
+  }, [fetchTransactions]);
 
   function renderItem({item}: {item: EscrowTransaction}) {
     const statusColor = STATUS_COLOR[item.status] ?? '#999';
     return (
       <TouchableOpacity
         style={styles.row}
-        onPress={() => navigation.push('TransactionDetail', {transactionId: item.id})}
+        onPress={() =>
+          navigation.push('TransactionDetail', {transactionId: item.transaction_ref})
+        }
         activeOpacity={0.7}>
         <View style={[styles.dot, {backgroundColor: statusColor}]} />
         <View style={styles.rowBody}>
@@ -102,13 +145,24 @@ export default function EscrowSalesScreen(_props: Props): React.JSX.Element {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Escrow Sales</Text>
-      <FlatList
-        data={MOCK_TRANSACTIONS}
-        keyExtractor={item => item.id}
-        renderItem={renderItem}
-        contentContainerStyle={styles.list}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
-      />
+      {loading ? (
+        <ActivityIndicator style={styles.loader} color="#0B6E4F" size="large" />
+      ) : error ? (
+        <Text style={styles.errorText}>{error}</Text>
+      ) : (
+        <FlatList
+          data={transactions}
+          keyExtractor={item => item.id}
+          renderItem={renderItem}
+          contentContainerStyle={styles.list}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          onRefresh={fetchTransactions}
+          refreshing={loading}
+          ListEmptyComponent={
+            <Text style={styles.emptyText}>No escrow transactions yet.</Text>
+          }
+        />
+      )}
     </View>
   );
 }
@@ -116,6 +170,8 @@ export default function EscrowSalesScreen(_props: Props): React.JSX.Element {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: '#F8F9FA', paddingTop: 52},
   title: {fontSize: 22, fontWeight: '700', color: '#1A1A1A', paddingHorizontal: 20, marginBottom: 16},
+  loader: {marginTop: 40},
+  errorText: {color: '#E53E3E', textAlign: 'center', marginTop: 40, paddingHorizontal: 20},
   list: {paddingHorizontal: 16, paddingBottom: 40},
   row: {
     flexDirection: 'row',
@@ -142,4 +198,5 @@ const styles = StyleSheet.create({
   },
   confidence: {fontSize: 11, color: '#999'},
   separator: {height: 8},
+  emptyText: {color: '#BBB', textAlign: 'center', marginTop: 60, fontSize: 14},
 });

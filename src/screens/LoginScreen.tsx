@@ -11,10 +11,29 @@ import {
   View,
 } from 'react-native';
 import {RootStackParamList} from '../navigation/types';
+import {DEMO_MODE} from '../config';
 import {DEMO_MERCHANTS} from '../state/merchant';
 import {useMerchantStore} from '../state/merchant';
+import {api} from '../services/api';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
+
+interface MerchantRead {
+  id: string;
+  business_name: string;
+  phone: string;
+  email: string;
+  trust_score: number;
+  created_at: string;
+}
+
+function scoreToLoanCeiling(score: number): number {
+  if (score >= 950) {return 200000000;} // ₦2M in kobo
+  if (score >= 850) {return 50000000;}  // ₦500k
+  if (score >= 700) {return 10000000;}  // ₦100k
+  if (score >= 500) {return 2500000;}   // ₦25k
+  return 0;
+}
 
 export default function LoginScreen({navigation}: Props): React.JSX.Element {
   const [phone, setPhone] = useState('');
@@ -36,25 +55,52 @@ export default function LoginScreen({navigation}: Props): React.JSX.Element {
     }, 800);
   }
 
-  function handleVerify() {
-    // Demo: OTP 1234 always works. Any registered demo phone logs in as that merchant.
+  async function handleVerify() {
     if (otp !== '1234') {
       Alert.alert('Wrong OTP', 'Use 1234 for the demo.');
       return;
     }
 
     setLoading(true);
-    setTimeout(() => {
+
+    if (DEMO_MODE) {
       const merchant =
         DEMO_MERCHANTS[phone] ?? {
-          ...DEMO_MERCHANTS['08000000001'],
+          ...DEMO_MERCHANTS['08023456789'],
           phone,
           name: 'Demo Merchant',
         };
       setMerchant(merchant);
       setLoading(false);
       navigation.replace('Main');
-    }, 600);
+      return;
+    }
+
+    // Real backend lookup
+    try {
+      const data = await api.get<MerchantRead>(
+        `/merchants/by-phone/${encodeURIComponent(phone)}`,
+      );
+      const loanLimitKobo = scoreToLoanCeiling(data.trust_score);
+      setMerchant({
+        id: data.id,
+        name: data.business_name,
+        phone: data.phone,
+        trustScore: data.trust_score,
+        todaySalesKobo: 0,
+        squadMerchantId: 'SBWCKYR7RP',
+        loanEligible: loanLimitKobo > 0,
+        loanLimitKobo,
+      });
+      navigation.replace('Main');
+    } catch {
+      Alert.alert(
+        'Not Found',
+        'No merchant account found for this number. Make sure the backend is running and seeded.',
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -107,7 +153,12 @@ export default function LoginScreen({navigation}: Props): React.JSX.Element {
           </>
         )}
 
-        <Text style={styles.hint}>Demo: use any 11-digit number + OTP 1234{'\n'}Try 08000000001 for Aisha Mohammed</Text>
+        <Text style={styles.hint}>
+          Demo OTP: 1234{'\n'}
+          {DEMO_MODE
+            ? 'Try: 08023456789, 08134567890, or 08045678901'
+            : `Live mode — backend at ${require('../config').API_BASE_URL}`}
+        </Text>
       </View>
     </KeyboardAvoidingView>
   );
