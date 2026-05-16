@@ -110,15 +110,19 @@ export interface EscrowTransaction {
   transaction_ref: string;
   amount_kobo: number;
   amount_naira?: number;
-  status: 'pending' | 'funded' | 'ai_verifying' | 'released' | 'refunded' | 'expired' | 'needs_review' | 'disputed';
+  status: 'pending' | 'funded' | 'ai_verifying' | 'released' | 'refunded' | 'refund_pending' | 'expired' | 'needs_review' | 'disputed';
   product_description?: string;
   delivery_method?: string;
   virtual_account_number?: string | null;
   created_at: string;
   released_at?: string | null;
-  // mobile-display helpers (computed locally or from AI verification)
+  released_by?: string | null;
+  refund_reason?: string | null;
+  ai_verdict?: string | null;
+  ai_confidence?: number | null;
+  ai_reasoning?: string | null;
+  // legacy demo field
   buyer_email?: string;
-  ai_confidence?: number;
 }
 
 export interface EscrowListResponse {

@@ -195,7 +195,7 @@ export default function EscrowSalesScreen(_props: Props): React.JSX.Element {
             <Text style={[styles.statusBadge, {color: statusColor, borderColor: statusColor}]}>
               {item.status.toUpperCase()}
             </Text>
-            {item.ai_confidence !== undefined && (
+            {item.ai_confidence != null && (
               <Text style={styles.confidence}>AI: {Math.round(item.ai_confidence * 100)}%</Text>
             )}
           </View>
