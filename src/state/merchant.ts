@@ -9,6 +9,7 @@ export interface Merchant {
   squadMerchantId: string;
   loanEligible: boolean;
   loanLimitKobo: number;
+  terminalId?: string;
 }
 
 interface MerchantStore {

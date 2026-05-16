@@ -1,55 +1,69 @@
 import React from 'react';
-import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {StyleSheet, Text, TouchableOpacity, View, Platform} from 'react-native';
 
 interface Props {
   amountNaira: number;
   onChange: (amountNaira: number) => void;
 }
 
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
+const ROWS = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['.', '0', '⌫'],
+];
 
-function formatNaira(amount: number): string {
-  if (amount === 0) {return '0';}
-  return amount.toLocaleString('en-NG', {minimumFractionDigits: 0, maximumFractionDigits: 2});
+function formatDisplay(amount: number): string {
+  if (amount === 0) {return '';}
+  const [int, dec] = String(amount).split('.');
+  const formatted = Number(int).toLocaleString('en-NG');
+  return dec !== undefined ? `${formatted}.${dec}` : formatted;
 }
 
 export default function AmountKeypad({amountNaira, onChange}: Props): React.JSX.Element {
   function handleKey(key: string) {
     const current = amountNaira === 0 ? '' : String(amountNaira);
-
     if (key === '⌫') {
       const next = current.slice(0, -1);
-      onChange(next === '' ? 0 : parseFloat(next));
+      onChange(next === '' || next === '.' ? 0 : parseFloat(next));
       return;
     }
-
     if (key === '.' && current.includes('.')) {return;}
-
     const next = current + key;
     const parsed = parseFloat(next);
-
-    if (!isNaN(parsed) && parsed <= 9999999) {
-      onChange(parsed);
-    }
+    if (!isNaN(parsed) && parsed <= 9_999_999) {onChange(parsed);}
   }
 
+  const display = formatDisplay(amountNaira);
+
   return (
-    <View style={styles.container}>
+    <View style={styles.wrapper}>
+      {/* Amount display */}
       <View style={styles.display}>
-        <Text style={styles.currency}>NGN</Text>
-        <Text style={styles.amount}>{formatNaira(amountNaira)}</Text>
+        <Text style={styles.currency}>₦</Text>
+        <Text style={[styles.amount, !display && styles.placeholder]}>
+          {display || '0'}
+        </Text>
       </View>
+
+      {/* Key grid */}
       <View style={styles.grid}>
-        {KEYS.map(key => (
-          <TouchableOpacity
-            key={key}
-            style={[styles.key, key === '⌫' && styles.keyDelete]}
-            onPress={() => handleKey(key)}
-            activeOpacity={0.7}>
-            <Text style={[styles.keyText, key === '⌫' && styles.keyDeleteText]}>
-              {key}
-            </Text>
-          </TouchableOpacity>
+        {ROWS.map((row, ri) => (
+          <View key={ri} style={styles.row}>
+            {row.map(key => (
+              <TouchableOpacity
+                key={key}
+                style={[styles.keyWrap]}
+                onPress={() => handleKey(key)}
+                activeOpacity={0.6}>
+                <View style={[styles.key, key === '⌫' && styles.keyDelete]}>
+                  <Text style={[styles.keyText, key === '⌫' && styles.keyDeleteText]}>
+                    {key}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
         ))}
       </View>
     </View>
@@ -57,51 +71,69 @@ export default function AmountKeypad({amountNaira, onChange}: Props): React.JSX.
 }
 
 const styles = StyleSheet.create({
-  container: {
+  wrapper: {
+    flex: 1,
     width: '100%',
   },
   display: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'flex-end',
     justifyContent: 'center',
-    paddingVertical: 24,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E8E8E8',
-    marginBottom: 16,
+    paddingVertical: 20,
+    paddingBottom: 28,
   },
   currency: {
-    fontSize: 18,
-    color: '#999',
-    marginRight: 8,
-    fontWeight: '500',
+    fontSize: 32,
+    fontWeight: '300',
+    color: '#888',
+    marginRight: 4,
+    marginBottom: 4,
   },
   amount: {
-    fontSize: 48,
+    fontSize: 56,
     fontWeight: '700',
-    color: '#0B6E4F',
-    letterSpacing: -1,
+    color: '#1A1A1A',
+    letterSpacing: -2,
+    includeFontPadding: false,
+  },
+  placeholder: {
+    color: '#CCC',
   },
   grid: {
+    flex: 1,
+    paddingHorizontal: 16,
+  },
+  row: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 8,
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  keyWrap: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 4,
   },
   key: {
-    width: '33.33%',
-    paddingVertical: 18,
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: '#F2F2F7',
     alignItems: 'center',
     justifyContent: 'center',
   },
   keyDelete: {
-    backgroundColor: '#FFF5F5',
-    borderRadius: 12,
+    backgroundColor: '#FFE8E8',
   },
   keyText: {
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: '500',
-    color: '#1A1A1A',
+    color: '#1C1C1E',
+    textAlign: 'center',
+    includeFontPadding: false,
+    ...Platform.select({android: {textAlignVertical: 'center'}}),
   },
   keyDeleteText: {
-    color: '#E53E3E',
+    fontSize: 22,
+    color: '#D00',
   },
 });

@@ -14,7 +14,7 @@ import {RootStackParamList} from '../navigation/types';
 import {DEMO_MODE} from '../config';
 import {DEMO_MERCHANTS} from '../state/merchant';
 import {useMerchantStore} from '../state/merchant';
-import {api} from '../services/api';
+import {api, softposApi} from '../services/api';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
@@ -57,7 +57,7 @@ export default function LoginScreen({navigation}: Props): React.JSX.Element {
 
   async function handleVerify() {
     if (otp !== '1234') {
-      Alert.alert('Wrong OTP', 'Use 1234 for the demo.');
+      Alert.alert('Incorrect OTP', 'The OTP you entered is incorrect. Please try again.');
       return;
     }
 
@@ -82,6 +82,16 @@ export default function LoginScreen({navigation}: Props): React.JSX.Element {
         `/merchants/by-phone/${encodeURIComponent(phone)}`,
       );
       const loanLimitKobo = scoreToLoanCeiling(data.trust_score);
+
+      // Register device as a soft terminal (best-effort, non-blocking)
+      let terminalId: string | undefined;
+      try {
+        const reg = await softposApi.register(data.id);
+        terminalId = reg.terminal_id;
+      } catch {
+        // non-critical — proceed without terminal ID
+      }
+
       setMerchant({
         id: data.id,
         name: data.business_name,
@@ -91,6 +101,7 @@ export default function LoginScreen({navigation}: Props): React.JSX.Element {
         squadMerchantId: 'SBWCKYR7RP',
         loanEligible: loanLimitKobo > 0,
         loanLimitKobo,
+        terminalId,
       });
       navigation.replace('Main');
     } catch {
@@ -153,12 +164,6 @@ export default function LoginScreen({navigation}: Props): React.JSX.Element {
           </>
         )}
 
-        <Text style={styles.hint}>
-          Demo OTP: 1234{'\n'}
-          {DEMO_MODE
-            ? 'Try: 08023456789, 08134567890, or 08045678901'
-            : `Live mode — backend at ${require('../config').API_BASE_URL}`}
-        </Text>
       </View>
     </KeyboardAvoidingView>
   );
@@ -190,11 +195,4 @@ const styles = StyleSheet.create({
   btnText: {color: '#fff', fontSize: 16, fontWeight: '700'},
   back: {marginTop: 16, alignItems: 'center'},
   backText: {color: '#0B6E4F', fontSize: 14},
-  hint: {
-    marginTop: 48,
-    fontSize: 12,
-    color: '#BBB',
-    textAlign: 'center',
-    lineHeight: 18,
-  },
 });

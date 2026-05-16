@@ -15,7 +15,23 @@ async function request<T>(
   const json = await res.json();
 
   if (!res.ok) {
-    throw new Error(json?.detail ?? json?.message ?? `HTTP ${res.status}`);
+    let errorMessage = `HTTP ${res.status}`;
+    
+    if (json) {
+      if (Array.isArray(json.detail)) {
+        errorMessage = json.detail
+          .map((err: any) => {
+            const field = err.loc ? err.loc[err.loc.length - 1] : "";
+            const msg = err.msg || "Invalid value";
+            return field ? `${field}: ${msg}` : msg;
+          })
+          .join(", ");
+      } else {
+        errorMessage = json.detail || json.message || json.error || errorMessage;
+      }
+    }
+    
+    throw new Error(errorMessage);
   }
 
   return json as T;
@@ -26,6 +42,8 @@ export const api = {
     request<T>('GET', path, undefined, headers),
   post: <T>(path: string, body: object, headers?: Record<string, string>) =>
     request<T>('POST', path, body, headers),
+  put: <T>(path: string, body: object, headers?: Record<string, string>) =>
+    request<T>('PUT', path, body, headers),
 };
 
 // ── Soft POS endpoints ────────────────────────────────────────────────────────
@@ -44,6 +62,22 @@ export interface SoftPosStatusResponse {
   amount_naira: number;
 }
 
+export interface SoftPosMerchantRow {
+  id: string;
+  transaction_ref: string;
+  amount_kobo: number;
+  amount_naira: number;
+  status: 'pending' | 'success' | 'failed';
+  created_at: string;
+}
+
+export interface SoftPosListResponse {
+  items: SoftPosMerchantRow[];
+  total: number;
+  page: number;
+  per_page: number;
+}
+
 export const softposApi = {
   initiate: (amountKobo: number, txRef: string, merchantPhone: string) =>
     api.post<SoftPosInitiateResponse>(
@@ -53,6 +87,20 @@ export const softposApi = {
     ),
   status: (txRef: string) =>
     api.get<SoftPosStatusResponse>(`/softpos/status/${txRef}`),
+  list: (merchantId: string, page = 1, perPage = 100, dateFrom?: string) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      per_page: String(perPage),
+    });
+    if (dateFrom) {params.append('date_from', dateFrom);}
+    return api.get<SoftPosListResponse>(`/softpos?${params}`, {'X-Merchant-Id': merchantId});
+  },
+  register: (merchantId: string) =>
+    api.post<{terminal_id: string; merchant_id: string}>(
+      '/softpos/register-device',
+      {},
+      {'X-Merchant-Id': merchantId},
+    ),
 };
 
 // ── Escrow endpoints ──────────────────────────────────────────────────────────
@@ -103,4 +151,51 @@ export interface TrustScoreResponse {
 export const trustApi = {
   score: (merchantId: string) =>
     api.get<TrustScoreResponse>(`/merchants/${merchantId}/trust-score`),
+};
+
+export interface LoanEligibilityResponse {
+  trust_score: number;
+  eligible: boolean;
+  max_amount_naira: number;
+  interest_rate_monthly: number;
+  recommended_tenor_days: number;
+  explanation: string;
+}
+
+export interface LoanApplyResponse {
+  loan_id: string;
+  status: string;
+  amount_naira: number;
+  tenor_days: number;
+  message: string;
+}
+
+export interface LoanRow {
+  id: string;
+  merchant_id: string;
+  amount_naira: number;
+  tenor_days: number;
+  status: 'approved' | 'disbursed' | 'repaid' | 'defaulted';
+  approved_at: string | null;
+  disbursed_at: string | null;
+  created_at: string;
+}
+
+export const loanApi = {
+  eligibility: (merchantId: string) =>
+    api.get<LoanEligibilityResponse>('/merchants/me/loan-eligibility', {'X-Merchant-Id': merchantId}),
+  list: (merchantId: string) =>
+    api.get<LoanRow[]>('/merchants/me/loans', {'X-Merchant-Id': merchantId}),
+  apply: (merchantId: string, amount_naira: number, tenor_days: number) =>
+    api.post<LoanApplyResponse>(
+      '/merchants/me/apply-loan',
+      {amount_naira, tenor_days},
+      {'X-Merchant-Id': merchantId},
+    ),
+  repay: (merchantId: string, loanId: string) =>
+    api.post<{status: string; loan_id: string; message: string}>(
+      `/merchants/me/loans/${loanId}/repay`,
+      {},
+      {'X-Merchant-Id': merchantId},
+    ),
 };

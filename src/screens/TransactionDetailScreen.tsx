@@ -1,7 +1,8 @@
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -44,21 +45,29 @@ export default function TransactionDetailScreen({route}: Props): React.JSX.Eleme
   const {transactionId} = route.params; // transactionId is actually transaction_ref
   const [detail, setDetail] = useState<any>(DEMO_MODE ? MOCK_DETAIL : null);
   const [loading, setLoading] = useState(!DEMO_MODE);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const fetchDetail = useCallback(async () => {
     if (DEMO_MODE) {return;}
-    escrowApi
-      .detail(transactionId)
-      .then(data => {
-        setDetail(data);
-        setError(null);
-      })
-      .catch(err => {
-        setError(err.message ?? 'Failed to load transaction');
-      })
-      .finally(() => setLoading(false));
+    try {
+      const data = await escrowApi.detail(transactionId);
+      setDetail(data);
+      setError(null);
+    } catch (err: any) {
+      setError(err.message ?? 'Failed to load transaction');
+    }
   }, [transactionId]);
+
+  useEffect(() => {
+    fetchDetail().finally(() => setLoading(false));
+  }, [fetchDetail]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchDetail();
+    setRefreshing(false);
+  }, [fetchDetail]);
 
   if (loading) {
     return (
@@ -80,7 +89,10 @@ export default function TransactionDetailScreen({route}: Props): React.JSX.Eleme
   const amountNaira = (detail.amount_kobo ?? detail.amount_naira * 100) / 100;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0B6E4F" colors={['#0B6E4F']} />}>
       {/* Amount header */}
       <View style={[styles.amountCard, {borderTopColor: statusColor}]}>
         <Text style={styles.amountLabel}>Escrow Amount</Text>
