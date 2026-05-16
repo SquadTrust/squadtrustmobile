@@ -14,18 +14,9 @@ import {RootStackParamList} from '../navigation/types';
 import {DEMO_MODE} from '../config';
 import {DEMO_MERCHANTS} from '../state/merchant';
 import {useMerchantStore} from '../state/merchant';
-import {api, softposApi} from '../services/api';
+import {softposApi, merchantsApi} from '../services/api';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
-
-interface MerchantRead {
-  id: string;
-  business_name: string;
-  phone: string;
-  email: string;
-  trust_score: number;
-  created_at: string;
-}
 
 function scoreToLoanCeiling(score: number): number {
   if (score >= 950) {return 200000000;} // ₦2M in kobo
@@ -37,33 +28,29 @@ function scoreToLoanCeiling(score: number): number {
 
 export default function LoginScreen({navigation}: Props): React.JSX.Element {
   const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [password, setPassword] = useState('');
+  const [step, setStep] = useState<'phone' | 'password'>('phone');
   const [loading, setLoading] = useState(false);
 
   const setMerchant = useMerchantStore(s => s.setMerchant);
 
-  function handleGetOtp() {
+  function handleNext() {
     if (phone.length < 11) {
       Alert.alert('Invalid number', 'Enter an 11-digit phone number.');
       return;
     }
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setStep('otp');
-    }, 800);
+    setStep('password');
   }
 
-  async function handleVerify() {
-    if (otp !== '1234') {
-      Alert.alert('Incorrect OTP', 'The OTP you entered is incorrect. Please try again.');
+  async function handleLogin() {
+    if (!password) {
+      Alert.alert('Password required', 'Please enter your password.');
       return;
     }
-
     setLoading(true);
 
     if (DEMO_MODE) {
+      // Demo: any password accepted for seeded merchants
       const merchant =
         DEMO_MERCHANTS[phone] ?? {
           ...DEMO_MERCHANTS['08023456789'],
@@ -76,20 +63,16 @@ export default function LoginScreen({navigation}: Props): React.JSX.Element {
       return;
     }
 
-    // Real backend lookup
     try {
-      const data = await api.get<MerchantRead>(
-        `/merchants/by-phone/${encodeURIComponent(phone)}`,
-      );
+      const data = await merchantsApi.login(phone, password);
       const loanLimitKobo = scoreToLoanCeiling(data.trust_score);
 
-      // Register device as a soft terminal (best-effort, non-blocking)
       let terminalId: string | undefined;
       try {
         const reg = await softposApi.register(data.id);
         terminalId = reg.terminal_id;
       } catch {
-        // non-critical — proceed without terminal ID
+        // non-critical
       }
 
       setMerchant({
@@ -105,10 +88,7 @@ export default function LoginScreen({navigation}: Props): React.JSX.Element {
       });
       navigation.replace('Main');
     } catch {
-      Alert.alert(
-        'Not Found',
-        'No merchant account found for this number. Make sure the backend is running and seeded.',
-      );
+      Alert.alert('Login failed', 'Invalid phone number or password.');
     } finally {
       setLoading(false);
     }
@@ -134,31 +114,29 @@ export default function LoginScreen({navigation}: Props): React.JSX.Element {
               maxLength={11}
             />
             <TouchableOpacity
-              style={[styles.btn, loading && styles.btnDisabled]}
-              onPress={handleGetOtp}
-              disabled={loading}>
-              <Text style={styles.btnText}>{loading ? 'Sending…' : 'Get OTP'}</Text>
+              style={styles.btn}
+              onPress={handleNext}>
+              <Text style={styles.btnText}>Continue</Text>
             </TouchableOpacity>
           </>
         ) : (
           <>
-            <Text style={styles.label}>Enter OTP sent to {phone}</Text>
+            <Text style={styles.label}>Password for {phone}</Text>
             <TextInput
               style={styles.input}
-              value={otp}
-              onChangeText={setOtp}
-              keyboardType="number-pad"
-              placeholder="4-digit OTP"
-              maxLength={4}
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Enter your password"
+              secureTextEntry
               autoFocus
             />
             <TouchableOpacity
               style={[styles.btn, loading && styles.btnDisabled]}
-              onPress={handleVerify}
+              onPress={handleLogin}
               disabled={loading}>
-              <Text style={styles.btnText}>{loading ? 'Verifying…' : 'Verify & Login'}</Text>
+              <Text style={styles.btnText}>{loading ? 'Signing in…' : 'Sign In'}</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => setStep('phone')} style={styles.back}>
+            <TouchableOpacity onPress={() => { setStep('phone'); setPassword(''); }} style={styles.back}>
               <Text style={styles.backText}>Change number</Text>
             </TouchableOpacity>
           </>

@@ -76,6 +76,7 @@ export default function TransactionDetailScreen({route}: Props): React.JSX.Eleme
   const [error, setError] = useState<string | null>(null);
 
   const [chatOpen, setChatOpen] = useState(false);
+  const [releasing, setReleasing] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(DEMO_MODE ? MOCK_MESSAGES : []);
   const [chatText, setChatText] = useState('');
   const [sending, setSending] = useState(false);
@@ -109,9 +110,21 @@ export default function TransactionDetailScreen({route}: Props): React.JSX.Eleme
 
   useEffect(() => {
     fetchMessages();
-    const timer = setInterval(fetchMessages, 3000);
+    const timer = setInterval(async () => {
+      await fetchMessages();
+      // Re-fetch detail when AI may still be running so verdict appears automatically
+      if (!DEMO_MODE) {
+        setDetail((prev: any) => {
+          const liveStatus = prev?.status;
+          if (liveStatus === 'funded' || liveStatus === 'ai_verifying') {
+            fetchDetail();
+          }
+          return prev;
+        });
+      }
+    }, 3000);
     return () => clearInterval(timer);
-  }, [fetchMessages]);
+  }, [fetchMessages, fetchDetail]);
 
   // Scroll to bottom when new messages arrive (only when modal is open)
   useEffect(() => {
@@ -259,18 +272,41 @@ export default function TransactionDetailScreen({route}: Props): React.JSX.Eleme
         {/* Release funds */}
         {detail.status === 'funded' && (
           <TouchableOpacity
-            style={styles.releaseBtn}
+            style={[styles.releaseBtn, releasing && {opacity: 0.6}]}
+            disabled={releasing}
             onPress={() =>
               Alert.alert(
                 'Confirm Delivery',
-                'Are you sure you want to release funds to your account?',
+                'Confirm that goods/services have been delivered. This will release funds to your account.',
                 [
                   {text: 'Cancel', style: 'cancel'},
-                  {text: 'Release', style: 'destructive', onPress: () => {}},
+                  {
+                    text: 'Release',
+                    onPress: async () => {
+                      if (!merchant) {return;}
+                      setReleasing(true);
+                      try {
+                        await escrowApi.confirmDelivery(
+                          detail.transaction_ref ?? transactionId,
+                          merchant.id,
+                        );
+                        await fetchDetail();
+                        Alert.alert('Success', 'Funds released to your account.');
+                      } catch (err: any) {
+                        Alert.alert('Error', err.message ?? 'Failed to release funds.');
+                      } finally {
+                        setReleasing(false);
+                      }
+                    },
+                  },
                 ],
               )
             }>
-            <Text style={styles.releaseBtnText}>Release Funds to Merchant</Text>
+            {releasing ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.releaseBtnText}>Release Funds to Merchant</Text>
+            )}
           </TouchableOpacity>
         )}
       </ScrollView>

@@ -46,6 +46,20 @@ export const api = {
     request<T>('PUT', path, body, headers),
 };
 
+export interface MerchantRead {
+  id: string;
+  business_name: string;
+  phone: string;
+  email: string;
+  trust_score: number;
+  created_at: string;
+}
+
+export const merchantsApi = {
+  login: (phone: string, password: string) =>
+    api.post<MerchantRead>('/merchants/login', {phone, password}),
+};
+
 // ── Soft POS endpoints ────────────────────────────────────────────────────────
 
 export interface SoftPosInitiateResponse {
@@ -139,6 +153,13 @@ export const escrowApi = {
   // GET /escrow/{transaction_ref} — public, no auth
   detail: (transactionRef: string) =>
     api.get<EscrowTransaction>(`/escrow/${transactionRef}`),
+  // POST /escrow/{transaction_ref}/confirm-delivery — merchant confirms goods delivered
+  confirmDelivery: (transactionRef: string, merchantId: string) =>
+    api.post<{status: string; transaction_ref: string; message: string}>(
+      `/escrow/${transactionRef}/confirm-delivery`,
+      {},
+      {'X-Merchant-Id': merchantId},
+    ),
 };
 
 // ── Chat endpoints ────────────────────────────────────────────────────────────

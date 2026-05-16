@@ -1,4 +1,22 @@
 {
   "name": "softpos_spike",
-  "displayName": "SquadTrust"
+  "displayName": "SquadTrust",
+  "expo": {
+    "name": "SquadTrust",
+    "slug": "squadtrust",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "squadtrust",
+    "android": {
+      "package": "com.softpos_spike",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B6E4F"
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "715d7da7-6929-4afd-9bc9-158f46597f96"
+      }
+    }
+  }
 }
