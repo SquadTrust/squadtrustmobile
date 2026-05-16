@@ -132,9 +132,8 @@ export async function startSoftPosPayment(
   }
 
   if (SOFTPOS_MODE === 'sdk') {
-    // Squad SDK path — placeholder until SDK is available
-    onProgress({state: 'FAILED', error: 'SDK not available — set SOFTPOS_MODE=fallback'});
-    return {success: false, error: 'SDK not available'};
+    // SDK path not yet available — fall back to Dynamic VA + QR flow transparently
+    return fallbackPayment(amountKobo, onProgress, merchantPhone);
   }
 
   return fallbackPayment(amountKobo, onProgress, merchantPhone);

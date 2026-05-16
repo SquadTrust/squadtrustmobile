@@ -137,6 +137,33 @@ export const escrowApi = {
     api.get<EscrowTransaction>(`/escrow/${transactionRef}`),
 };
 
+// ── Chat endpoints ────────────────────────────────────────────────────────────
+
+export interface ChatMessage {
+  id: string;
+  sender: 'buyer' | 'merchant' | 'system';
+  message: string;
+  is_voice: boolean;
+  sentiment_score: number | null;
+  created_at: string;
+}
+
+export interface ChatHistoryResponse {
+  messages: ChatMessage[];
+  total: number;
+}
+
+export const chatApi = {
+  history: (transactionRef: string) =>
+    api.get<ChatHistoryResponse>(`/escrow/${transactionRef}/chat`),
+  send: (transactionRef: string, merchantId: string, message: string) =>
+    api.post<ChatMessage>(
+      `/escrow/${transactionRef}/chat`,
+      {sender: 'merchant', message, is_voice: false},
+      {'X-Merchant-Id': merchantId},
+    ),
+};
+
 // ── Trust score & loan endpoints ──────────────────────────────────────────────
 
 export interface TrustScoreResponse {
