@@ -1,0 +1,8 @@
+node_modules/
+android/build/
+android/.gradle/
+android/app/build/
+android/.cxx/
+softpos_spike/
+.git/
+*.log
